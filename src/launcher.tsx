@@ -41,7 +41,7 @@ export function Palette({ data, t, launch, workspace, close }: {
         }
       }
     }
-    const workspaces = data.workspaces.map(item => ({ key: item.id, title: item.name,
+    const workspaces = data.workspaces.map<Entry>(item => ({ key: item.id, title: item.name,
       hint: `Workspace · ${item.items.length} ${t("mục", "items")}`, search: ["workspace", item.name, item.description], run: () => workspace(item) }));
     return [...workspaces, ...entries].filter(entry => matches(query, entry.search)).slice(0, 40);
   }, [data, query, launch, workspace, t]);

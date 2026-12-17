@@ -1,6 +1,6 @@
 [package]
 name = "aam-desktop"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.94"
 
@@ -9,7 +9,7 @@ name = "aam_desktop"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-single-instance"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-updater"]
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }
@@ -26,6 +26,11 @@ tauri = { version = "2", features = ["tray-icon", "image-png"], optional = true 
 tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-global-shortcut = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true, default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+base64 = "0.23"
+minisign-verify = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

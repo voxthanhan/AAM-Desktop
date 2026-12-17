@@ -150,6 +150,7 @@ export interface Settings {
 }
 
 export interface Dashboard {
+  app_version: string;
   accounts: Account[];
   services: Service[];
   workspaces: Workspace[];
@@ -160,6 +161,15 @@ export interface Dashboard {
   shortcut_ready: boolean;
   legacy_available: boolean;
 }
+
+export interface UpdateOffer {
+  version: string;
+  notes: string | null;
+}
+
+export type UpdateProgress =
+  | { stage: "downloading"; received: number; total: number | null }
+  | { stage: "backing_up" | "installing" };
 
 export interface ImportPreview {
   id: string;

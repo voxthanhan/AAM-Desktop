@@ -1,4 +1,5 @@
 mod tray;
+mod updates;
 
 use crate::{
     application::{metadata::ImportPreview, App, PurgePreview},
@@ -21,6 +22,7 @@ struct ShellState {
 
 #[derive(Serialize)]
 struct Dashboard {
+    app_version: String,
     accounts: Vec<Account>,
     services: &'static [Service],
     settings: Settings,
@@ -53,6 +55,7 @@ fn get_dashboard(
         .is_some();
     let dashboard = store.read(|db| {
         Ok(Dashboard {
+            app_version: app.package_info().version.to_string(),
             accounts: db::accounts(db)?,
             services: &SERVICES,
             settings: db::settings(db)?,
@@ -474,7 +477,9 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ShellState::default())
+        .manage(updates::PendingUpdate::default())
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             let legacy_root = app.path().local_data_dir()?.join("AAM-Rust");
@@ -536,6 +541,8 @@ pub fn run() {
             purge_profile,
             save_subscription,
             open_management,
+            updates::check_update,
+            updates::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("AAM Desktop could not start");

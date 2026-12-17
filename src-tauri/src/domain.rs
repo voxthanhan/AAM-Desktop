@@ -57,6 +57,18 @@ pub enum Error {
     ShortcutUnavailable,
     #[error("Request was interrupted")]
     Interrupted,
+    #[error("An update operation is already running")]
+    UpdateBusy,
+    #[error("Could not check GitHub Releases for updates")]
+    UpdateCheckFailed,
+    #[error("The update selection is no longer current")]
+    UpdateStale,
+    #[error("Could not download or verify the signed update")]
+    UpdateDownloadFailed,
+    #[error("Could not save a local backup before updating")]
+    UpdateBackupFailed,
+    #[error("Could not start the update installer")]
+    UpdateInstallFailed,
 }
 
 impl From<rusqlite::Error> for Error {

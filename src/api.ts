@@ -1,8 +1,8 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   AccountInput, Activity, Dashboard, Engine, IdentityInput, ImportPreview, Inventory,
   LaunchRequest, Mode, Outcome, Preflight, Profile, PurgePreview, ServiceId, Settings, SubscriptionInput,
-  WorkspaceInput, WorkspacePlan, WorkspaceResult,
+  UpdateOffer, UpdateProgress, WorkspaceInput, WorkspacePlan, WorkspaceResult,
 } from "./types";
 
 function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -12,6 +12,11 @@ function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 
 export const api = {
   dashboard: () => call<Dashboard>("get_dashboard"),
+  checkUpdate: () => call<UpdateOffer | null>("check_update"),
+  installUpdate: (version: string, progress: (event: UpdateProgress) => void) => {
+    const on_progress = new Channel<UpdateProgress>(progress);
+    return call<void>("install_update", { version, on_progress });
+  },
   createAccount: (input: AccountInput, engine?: Engine, services?: ServiceId[]) => call<string>("create_account", { input, engine, services }),
   updateAccount: (id: string, input: AccountInput) => call<string>("update_account", { id, input }),
   archiveAccount: (id: string, archived: boolean) => call<void>(archived ? "archive_account" : "restore_account", { id }),

@@ -38,6 +38,8 @@ fn main() {
             "purge_profile",
             "save_subscription",
             "open_management",
+            "check_update",
+            "install_update",
         ]),
     ))
     .expect("could not configure Tauri");

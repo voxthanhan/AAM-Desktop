@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
-import { CircleHelp, Clock3, LayoutGrid, PanelTop, Search, Settings2, ShieldCheck, Users, Wallet, Layers3, Monitor, X, Check, Command, RefreshCw, ChevronRight } from "lucide-react";
+import { CircleHelp, Clock3, Download, LayoutGrid, PanelTop, Search, Settings2, ShieldCheck, Users, Wallet, Layers3, Monitor, X, Check, Command, RefreshCw, ChevronRight } from "lucide-react";
 import { api } from "./api";
 import { AccountEditor, AccountsPage, IdentityEditor, Overview, type AccountActions } from "./accounts";
 import { Palette, Setup } from "./launcher";
 import { displayEmail, errorMessage, identityIndex, statusLabel, translator } from "./model";
 import { ActivityPage, AppsPage, PlansPage, SettingsPage } from "./pages";
 import { Brand, InlineError, Modal } from "./ui";
+import { UpdatePanel, useUpdates } from "./updates";
 import { WorkspaceEditor, WorkspaceLaunch, WorkspacesPage } from "./workspaces";
 import type { Account, Dashboard, Identity, Inventory, LaunchRequest, Mode, Page, Workspace, WorkspaceItem } from "./types";
 
@@ -45,6 +46,7 @@ export function App() {
   const dashboardVersion = useRef(0);
   const requesting = useRef(new Set<string>());
   const t = translator(data?.settings.language ?? "vi");
+  const updates = useUpdates(Boolean(data) && !setup);
 
   const refresh = useCallback(async () => {
     const version = ++dashboardVersion.current;
@@ -190,6 +192,9 @@ export function App() {
         <div className="breadcrumb"><currentPage.icon size={17} /><span>{t(currentPage.vi, currentPage.en)}</span></div>
         <div className="top-actions"><button className="quick-button" aria-label={t("Mở nhanh", "Quick launch")} onClick={() => setPalette(true)}><Search size={16} />
           <span>{t("Tìm tài khoản, dịch vụ…", "Find accounts, services…")}</span><kbd>Ctrl K</kbd></button>
+          {updates.offer && page !== "settings" && <button className="icon-button help-button"
+            aria-label={t("Có bản cập nhật", "Update available")} title={`${t("Có bản cập nhật", "Update available")} ${updates.offer.version}`}
+            onClick={() => navigate("settings")}><Download size={19} /></button>}
           <button className="icon-button help-button" aria-label={t("Trợ giúp", "Help")} title={t("Trợ giúp", "Help")} onClick={() => setHelp(true)}><CircleHelp size={20} /></button></div>
       </header>
       <main className="content" id="content">
@@ -201,11 +206,12 @@ export function App() {
           {page === "workspaces" && <WorkspacesPage data={data} t={t} edit={workspace => setWorkspaceEdit(workspace ?? "new")} launch={setWorkspaceRun} />}
           {page === "plans" && <PlansPage data={data} t={t} refresh={refresh} notify={notify} />}
           {page === "activity" && <ActivityPage data={data} t={t} refresh={refresh} />}
-          {page === "settings" && <SettingsPage data={data} t={t} refresh={refresh} refreshInventory={() => refreshInventory(true)} notify={notify} />}
+          {page === "settings" && <SettingsPage data={data} t={t} refresh={refresh} refreshInventory={() => refreshInventory(true)} notify={notify}
+            updatePanel={<UpdatePanel updates={updates} version={data.app_version} t={t} />} />}
         </div>
       </main>
       <footer className="statusbar"><span><Monitor size={13} />{data.environments.some(env => env.current) ? "Windows Local" : t("Chưa có môi trường", "No environment")}</span>
-        <span className="footer-shortcut"><Command size={13} />{data.settings.shortcut && data.shortcut_ready ? data.settings.shortcut : "Ctrl+K"}</span><span>AAM 1.0</span></footer>
+        <span className="footer-shortcut"><Command size={13} />{data.settings.shortcut && data.shortcut_ready ? data.settings.shortcut : "Ctrl+K"}</span><span>AAM {data.app_version}</span></footer>
     </div>
     {setup && <Setup data={data} inventory={inventory} t={t} refresh={refresh} close={() => setSetup(false)} launch={launch} details={setIdentityEdit} />}
     {accountEdit && <AccountEditor key={accountEdit} account={editingAccount} actions={actions} close={() => setAccountEdit(null)} refresh={refresh} />}

@@ -2,6 +2,8 @@ name: AAM Windows
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -11,8 +13,28 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate release tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw "Expected a stable version tag, got $tag"
+          }
+          $version = $tag.Substring(1)
+          $tauriVersion = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $nodeVersion = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $cargoVersion = [regex]::Match((Get-Content -Raw src-tauri/Cargo.toml), '(?m)^version = "([^"]+)"').Groups[1].Value
+          if ($version -cne $tauriVersion -or $version -cne $nodeVersion -or $version -cne $cargoVersion) {
+            throw "The tag, Tauri config, package.json and Cargo.toml must use the same version"
+          }
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Release tags must point to a commit on main" }
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -30,8 +52,23 @@ jobs:
       - run: cargo install cargo-audit --locked
       - working-directory: src-tauri
         run: cargo audit
-      - run: npm run tauri -- build --bundles nsis --ci
-      - if: runner.environment == 'github-hosted'
+      - name: Build Windows installer
+        if: github.event_name != 'push' || github.ref_type != 'tag'
+        run: npm run tauri -- build --bundles nsis --ci
+      - name: Build and sign Windows release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is required to publish updates"
+          }
+          $config = (Resolve-Path src-tauri/tauri.release.conf.json).Path
+          npm run tauri -- build --bundles nsis --ci --config $config
+      - name: Smoke test the Windows installer
+        if: runner.environment == 'github-hosted'
         shell: pwsh
         run: |
           $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
@@ -41,7 +78,65 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "NSIS exited $($process.ExitCode)" }
           if (!(Test-Path -LiteralPath (Join-Path $destination 'aam-desktop.exe'))) { throw 'AAM executable missing after install' }
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push' || github.ref_type != 'tag'
         with:
           name: aam-desktop-windows-x64
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+      - name: Verify signed release assets
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $installer = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe -File)
+          if ($installer.Count -ne 1 -or !(Test-Path -LiteralPath "$($installer[0].FullName).sig")) {
+            throw "Expected one installer and its Tauri signature"
+          }
+          $directory = Join-Path $env:RUNNER_TEMP 'aam-signed-release'
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $name = "aam-desktop_${version}_x64-setup.exe"
+          $signature = (Get-Content -Raw -LiteralPath "$($installer[0].FullName).sig").Trim()
+          Copy-Item -LiteralPath $installer[0].FullName -Destination (Join-Path $directory $name)
+          Copy-Item -LiteralPath "$($installer[0].FullName).sig" -Destination (Join-Path $directory "$name.sig")
+          @{
+            version = $version
+            notes = "AAM Desktop $version"
+            pub_date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+            platforms = @{
+              'windows-x86_64' = @{
+                url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$name"
+                signature = $signature
+              }
+            }
+          } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $directory 'latest.json')
+          $env:AAM_SIGNED_RELEASE_DIR = $directory
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --test signed_release -- --ignored
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: aam-desktop-signed-windows-x64
+          path: ${{ runner.temp }}/aam-signed-release/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aam-desktop-signed-windows-x64
+          path: release
+      - name: Publish installer and updater manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          asset="aam-desktop_${version}_x64-setup.exe"
+          gh release create "$GITHUB_REF_NAME" \
+            "release/$asset" "release/$asset.sig" release/latest.json \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "AAM Desktop $version" --generate-notes

@@ -12,7 +12,13 @@ npm run tauri -- dev
 npm run tauri -- build --bundles nsis
 ```
 
-Installer theo người dùng được tạo trong `src-tauri/target/release/bundle/nsis/`. Bản build cục bộ cần hạ tầng ký mã riêng để phát hành có chữ ký. Update hiện thực hiện bằng installer mới.
+Installer theo người dùng được tạo trong `src-tauri/target/release/bundle/nsis/`.
+
+## Cập nhật và phát hành
+
+- Từ v1.1.0, AAM kiểm tra GitHub Releases khi mở ứng dụng. Trong **Cài đặt → Cập nhật AAM**, có thể kiểm tra lại, xem phiên bản và chọn **Tải và cài**. AAM xác minh chữ ký Tauri và phiên bản đã ký, sao lưu SQLite, rồi chạy bộ cài để khởi động lại. Bản v1.0 cài một lần bằng installer trên [GitHub Releases](https://github.com/voxthanhan/AAM-Desktop/releases).
+- Push nhánh chạy kiểm thử và tạo artifact để kiểm tra. Để phát hành bản ổn định, cập nhật phiên bản trong `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` và lockfile tương ứng. Push commit lên `main`, sau đó push tag `vX.Y.Z` trỏ tới commit đó. Workflow kiểm tra phiên bản và chữ ký trước khi công bố installer, `.sig` và `latest.json`.
+- Khóa công khai nằm trong cấu hình Tauri. Khóa riêng nằm trong GitHub Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Với khóa có mật khẩu, khai báo thêm `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Các bản phát hành tiếp theo dùng cùng khóa ký updater để ứng dụng đã cài xác minh được. Chữ ký Tauri của gói cập nhật và chữ ký Authenticode của Windows dùng cơ chế riêng. [Tài liệu Tauri Updater](https://v2.tauri.app/plugin/updater/)
 
 ## Các luồng chính
 
@@ -42,4 +48,4 @@ cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D w
 - Kiểm thử tự động dùng dữ liệu giả và thư mục tạm. Chúng kiểm tra lưu cấu hình, phạm vi xác nhận, xung đột liên kết, ID yêu cầu, retry Workspace, nhập dữ liệu, sao lưu và migration.
 - Có thể chạy `node tests/ui-smoke.mjs` sau khi build frontend và cài `playwright-core` vào môi trường kiểm thử. Đặt `AAM_PLAYWRIGHT_MODULE` nếu dùng một bản Playwright Core ngoài workspace. Bài kiểm tra chạy trên Edge với IPC giả lập, dùng tài khoản mẫu và máy chủ loopback.
 - Xem [bảng nghiệm thu Windows](tests/WINDOWS_ACCEPTANCE.md) để đối chiếu kết quả thử và tiêu chí AC-01–AC-18. Cần tài khoản được phép để xác minh phiên đăng nhập song song, OAuth và 2FA.
-- VM bền vững, guest agent và updater đã ký có tiêu chí riêng và chưa được bật. Chỉ công bố các chế độ trên bản cài đã nghiệm thu.
+- VM bền vững và guest agent thuộc phạm vi nghiệm thu của giai đoạn sau. Chỉ công bố các chế độ trên bản cài đã nghiệm thu.

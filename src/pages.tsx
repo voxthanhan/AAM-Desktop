@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowUpRight, CircleAlert, DatabaseBackup, Download, Globe, History, Monitor, Plus, RefreshCw, ShieldCheck, Smartphone, Trash2, Upload, Wallet } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowUpRight, CircleAlert, DatabaseBackup, Download, Globe, History, Monitor, Plus, RefreshCw, ShieldCheck, Trash2, Upload, Wallet } from "lucide-react";
 import { api } from "./api";
 import { displayEmail, engineName, errorMessage, formatDate, identityIndex, matches, modeName, statusLabel, type Translate } from "./model";
 import type { Activity, Dashboard, Engine, ImportPreview, Inventory, Language, Settings, Status, Subscription, SubscriptionInput, Theme } from "./types";
@@ -180,8 +180,9 @@ function PlanEditor({ row, data, t, close, refresh }: {
   </Modal>;
 }
 
-export function SettingsPage({ data, t, refresh, refreshInventory, notify }: {
+export function SettingsPage({ data, t, refresh, refreshInventory, notify, updatePanel }: {
   data: Dashboard; t: Translate; refresh: () => Promise<void>; refreshInventory: () => Promise<void>; notify: Notice;
+  updatePanel: ReactNode;
 }) {
   const [settings, setSettings] = useState(data.settings);
   const [busy, setBusy] = useState(false);
@@ -198,6 +199,7 @@ export function SettingsPage({ data, t, refresh, refreshInventory, notify }: {
   }
   return <>
     <PageTitle title={t("Cài đặt", "Settings")} description={t("Tùy chỉnh trình duyệt, giao diện, phím tắt và dữ liệu cục bộ.", "Configure browsers, appearance, shortcuts and local data.")} />
+    {updatePanel}
     {error && <InlineError code={error} message={errorMessage(error, t)} />}
     <form className="settings-form" onSubmit={event => {
       event.preventDefault();
@@ -273,7 +275,6 @@ export function SettingsPage({ data, t, refresh, refreshInventory, notify }: {
         <button className="button small" disabled={busy} onClick={() => void run(async () => setPreview(await api.previewImport(true, legacyEngine, retainLegacy)))}><Upload size={15} />{t("Xem trước migration", "Preview migration")}</button>
       </div>
     </Section>}
-    <Section title={t("Cập nhật AAM", "AAM updates")}><p className="section-empty inline-icon"><Smartphone size={16} />{t("Bản cài hiện tại cập nhật thủ công bằng installer mới.", "Update this installation manually with a new installer.")}</p></Section>
     {preview && <Modal title={t("Xem trước dữ liệu nhập", "Import preview")} closeLabel={t("Đóng", "Close")} onClose={() => setPreview(null)}>
       <dl className="definition"><dt>{t("Tài khoản", "Accounts")}</dt><dd>{preview.accounts}</dd><dt>Workspace</dt><dd>{preview.workspaces}</dd>
         {preview.legacy && <><dt>{t("Đã nhập trước đó", "Previously imported")}</dt><dd>{preview.skipped}</dd></>}</dl>

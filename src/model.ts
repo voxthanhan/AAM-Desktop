@@ -75,6 +75,12 @@ export function errorMessage(code: unknown, t: Translate): string {
     DISCOVERY_FAILED: t("Windows chưa trả về danh sách ứng dụng. Hãy làm mới.", "Windows did not return the app inventory. Try refreshing."),
     SHORTCUT_UNAVAILABLE: t("Phím tắt không hợp lệ hoặc đang được ứng dụng khác dùng.", "The shortcut is invalid or in use by another app."),
     INTERRUPTED: t("Yêu cầu đã bị gián đoạn.", "The request was interrupted."),
+    UPDATE_BUSY: t("AAM đang xử lý một yêu cầu cập nhật.", "AAM is already processing an update request."),
+    UPDATE_CHECK_FAILED: t("Không kiểm tra được bản cập nhật từ GitHub Releases.", "Could not check for updates on GitHub Releases."),
+    UPDATE_STALE: t("Hãy kiểm tra lại để chọn phiên bản hiện có.", "Check for updates again to select the current release."),
+    UPDATE_DOWNLOAD_FAILED: t("Không tải hoặc xác minh được gói cập nhật.", "Could not download or verify the update package."),
+    UPDATE_BACKUP_FAILED: t("Không tạo được bản sao SQLite trước khi cập nhật.", "Could not create the SQLite backup before updating."),
+    UPDATE_INSTALL_FAILED: t("Không khởi chạy được bộ cài cập nhật.", "Could not start the update installer."),
     REQUEST_CONFLICT: t("Yêu cầu này đã được sử dụng. Hãy tạo yêu cầu mới.", "This request ID is already in use. Start a new request."),
     STORAGE_UNAVAILABLE: t("Không truy cập được dữ liệu cục bộ.", "Local data is unavailable."),
   };

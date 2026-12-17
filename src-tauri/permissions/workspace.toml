@@ -11,4 +11,5 @@ permissions = [
   "allow-get-settings", "allow-update-settings", "allow-export-metadata", "allow-import-preview",
   "allow-import-commit", "allow-backup-metadata", "allow-list-profiles", "allow-reset-profile",
   "allow-purge-preview", "allow-purge-profile", "allow-save-subscription", "allow-open-management",
+  "allow-check-update", "allow-install-update",
 ]

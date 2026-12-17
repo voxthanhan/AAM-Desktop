@@ -25,6 +25,6 @@ Build release tạo installer NSIS x64 theo người dùng. Khi chạy tệp th�
 | AC-15 | Danh mục và persistence chạy cục bộ với fixture. | Kiểm thử offline, hết hạn phiên, OAuth và 2FA. |
 | AC-16 | Ctrl+K qua kiểm thử bàn phím với IPC giả lập. Tệp thực thi release giữ một tiến trình AAM khi mở lần thứ hai. | Kiểm thử khay, phím global, xung đột phím và thoát trong Windows tương tác. |
 | AC-17 | Edge dựng layout 1320×820 và 500×700, tự chuyển sang thẻ ở màn hình hẹp. Kiểm thử đổi giao diện tối và tiếng Anh. | Đo contrast và scaling 125/150/200% trên Windows. |
-| AC-18 | Capabilities cấp cho window local với lệnh typed. Có policy CSP và bản sao SQLite. | Smoke origin ngoài trên bản đóng gói. Updater cần ký và kiểm thử trước khi bật. |
+| AC-18 | Capabilities cấp cho window local với lệnh typed. Có policy CSP và bản sao SQLite. Luồng phát hành kiểm tra chữ ký, phiên bản đã ký và từ chối installer bị sửa trước khi đăng lên GitHub Releases. | Smoke origin ngoài và nâng cấp qua hai bản đã phát hành trên Windows. |
 
 AC-19 và AC-20 thuộc giai đoạn VM/guest agent. Chỉ công bố kết quả hỗ trợ native theo bản cài và chế độ đã được xác nhận trên máy nghiệm thu.

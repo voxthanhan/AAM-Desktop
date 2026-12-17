@@ -55,19 +55,27 @@ try {
       settings: { default_engine: "edge", theme: "light", language: "vi", shortcut: "Ctrl+Alt+Space",
         close_to_tray: true, privacy: false, cards: false, show_optional_services: false, log_days: 30,
         retention_days: 30, backup_count: 5, concurrency: 2, onboarded: true },
-      services, accounts, activity: [], subscriptions: [], legacy_available: false, shortcut_ready: true,
+      app_version: "1.1.0", services, accounts, activity: [], subscriptions: [],
+      legacy_available: false, shortcut_ready: true,
       environments: [{ id: "local", label: "Windows Local", current: true }],
       workspaces: [{ id: "workspace", name: "Công việc", description: "", pinned: true,
         items: [{ identity_id: "work-gmail", mode: "web", environment_id: null }] }],
     };
     window.isTauri = true;
     window.launchRequests = [];
+    window.updateInstalls = [];
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 1,
       async invoke(command, args) {
         if (command.startsWith("plugin:event")) return 1;
         if (command === "get_dashboard") return structuredClone(data);
         if (command === "discover_apps") return { browsers: ["edge", "chrome"], candidates: [], native_error: null };
+        if (command === "check_update") return { version: "1.2.0", notes: "Fixture release" };
+        if (command === "install_update") {
+          window.updateInstalls.push(args.version);
+          if (window.updateInstalls.length === 1) throw "UPDATE_DOWNLOAD_FAILED";
+          return;
+        }
         if (command === "update_settings") { data.settings = args.settings; return; }
         if (command === "launch") {
           window.launchRequests.push(args.request);
@@ -110,8 +118,14 @@ try {
   await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.deepEqual(await page.evaluate(() => window.updateInstalls), []);
+  const installUpdate = page.getByRole("button", { name: "Download and install 1.2.0" });
+  await installUpdate.click();
+  await page.getByText("Could not download or verify the update package.").waitFor();
+  await installUpdate.click();
+  assert.deepEqual(await page.evaluate(() => window.updateInstalls), ["1.2.0", "1.2.0"]);
   assert.deepEqual(errors, []);
-  console.log("Edge UI smoke passed: rendering, launch target, Ctrl+K, automatic compact layout, theme, and language.");
+  console.log("Edge UI smoke passed: layout, Quick Launch, settings, and confirmation and retry for updates.");
 } finally {
   await browser?.close();
   server.close();
