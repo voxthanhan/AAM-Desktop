@@ -408,14 +408,14 @@ pub struct Workspace {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkspacePlan {
-    pub position: usize,
+    pub position: u32,
     pub item: WorkspaceItem,
     pub check: Preflight,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkspaceResult {
-    pub position: usize,
+    pub position: u32,
     pub outcome: Outcome,
 }
 

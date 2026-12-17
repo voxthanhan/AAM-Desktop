@@ -14,7 +14,7 @@ enum Method {
 
 #[derive(Clone)]
 struct Job {
-    position: usize,
+    position: u32,
     request: LaunchRequest,
     check: Preflight,
 }
@@ -208,11 +208,8 @@ impl App {
 
     pub fn preflight_workspace(&self, id: Uuid) -> Result<Vec<WorkspacePlan>> {
         let workspace = self.read(|db| db::workspace(db, id))?;
-        Ok(workspace
-            .input
-            .items
-            .into_iter()
-            .enumerate()
+        Ok((0u32..)
+            .zip(workspace.input.items)
             .map(|(position, item)| {
                 let request = request_for(item.clone());
                 WorkspacePlan {
@@ -244,12 +241,12 @@ impl App {
                 if run_status(db,prior)? != Some((id,true)) { return Err(Error::InvalidInput); }
                 let mut st = db.prepare("SELECT position,identity_id,mode,environment_id FROM launch_records WHERE workspace_run_id=?1
                     AND status IN ('failed','cancelled') ORDER BY position")?;
-                let jobs = st.query_map([prior], |r| Ok((r.get::<_,usize>(0)?,WorkspaceItem {
+                let jobs = st.query_map([prior], |r| Ok((r.get::<_,u32>(0)?,WorkspaceItem {
                     identity_id:r.get(1)?,mode:r.get(2)?,environment_id:r.get(3)?,
                 })))?.collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(jobs)
             })?,
-            None => self.read(|db| db::workspace(db,id))?.input.items.into_iter().enumerate().collect(),
+            None => (0u32..).zip(self.read(|db| db::workspace(db,id))?.input.items).collect(),
         }.into_iter().map(|(position,item)| {
             let request = request_for(item);
             let check = self.preflight(&request);
@@ -355,7 +352,7 @@ impl App {
         }
         self.read(|db| {
             let mut st = db.prepare("SELECT position,request_id FROM launch_records WHERE workspace_run_id=?1 ORDER BY position")?;
-            let rows = st.query_map([run_id], |r| Ok((r.get::<_,usize>(0)?,r.get::<_,Uuid>(1)?)))?;
+            let rows = st.query_map([run_id], |r| Ok((r.get::<_,u32>(0)?,r.get::<_,Uuid>(1)?)))?;
             rows.map(|row| {
                 let (position,id) = row?;
                 Ok(WorkspaceResult { position,outcome:load_outcome(db,id)? })
@@ -394,7 +391,7 @@ fn run_status(db: &Connection, id: Uuid) -> Result<Option<(Uuid, bool)>> {
 fn insert_request(
     db: &Connection,
     request: &LaunchRequest,
-    run: Option<(Uuid, usize)>,
+    run: Option<(Uuid, u32)>,
 ) -> Result<()> {
     db.execute("INSERT INTO launch_records(request_id,identity_id,mode,environment_id,status,started_at,workspace_run_id,position)
         VALUES(?1,?2,?3,?4,'requested',?5,?6,?7)",

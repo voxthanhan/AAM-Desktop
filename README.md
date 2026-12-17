@@ -16,7 +16,7 @@ Installer theo người dùng được tạo trong `src-tauri/target/release/bun
 
 ## Cập nhật và phát hành
 
-- Từ v1.1.0, AAM kiểm tra GitHub Releases khi mở ứng dụng. Trong **Cài đặt → Cập nhật AAM**, có thể kiểm tra lại, xem phiên bản và chọn **Tải và cài**. AAM xác minh chữ ký Tauri và phiên bản đã ký, sao lưu SQLite, rồi chạy bộ cài để khởi động lại. Bản v1.0 cài một lần bằng installer trên [GitHub Releases](https://github.com/voxthanhan/AAM-Desktop/releases).
+- Từ v1.1.1, AAM kiểm tra GitHub Releases khi mở ứng dụng. Trong **Cài đặt → Cập nhật AAM**, có thể kiểm tra lại, xem phiên bản và chọn **Tải và cài**. AAM xác minh chữ ký Tauri và phiên bản đã ký, sao lưu SQLite, rồi chạy bộ cài để khởi động lại. Bản v1.0 cài một lần bằng installer trên [GitHub Releases](https://github.com/voxthanhan/AAM-Desktop/releases).
 - Push nhánh chạy kiểm thử và tạo artifact để kiểm tra. Để phát hành bản ổn định, cập nhật phiên bản trong `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` và lockfile tương ứng. Push commit lên `main`, sau đó push tag `vX.Y.Z` trỏ tới commit đó. Workflow kiểm tra phiên bản và chữ ký trước khi công bố installer, `.sig` và `latest.json`.
 - Khóa công khai nằm trong cấu hình Tauri. Khóa riêng nằm trong GitHub Actions secret `TAURI_SIGNING_PRIVATE_KEY`. Với khóa có mật khẩu, khai báo thêm `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Các bản phát hành tiếp theo dùng cùng khóa ký updater để ứng dụng đã cài xác minh được. Chữ ký Tauri của gói cập nhật và chữ ký Authenticode của Windows dùng cơ chế riêng. [Tài liệu Tauri Updater](https://v2.tauri.app/plugin/updater/)
 

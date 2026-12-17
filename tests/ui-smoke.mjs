@@ -55,7 +55,7 @@ try {
       settings: { default_engine: "edge", theme: "light", language: "vi", shortcut: "Ctrl+Alt+Space",
         close_to_tray: true, privacy: false, cards: false, show_optional_services: false, log_days: 30,
         retention_days: 30, backup_count: 5, concurrency: 2, onboarded: true },
-      app_version: "1.1.0", services, accounts, activity: [], subscriptions: [],
+      app_version: "1.1.1", services, accounts, activity: [], subscriptions: [],
       legacy_available: false, shortcut_ready: true,
       environments: [{ id: "local", label: "Windows Local", current: true }],
       workspaces: [{ id: "workspace", name: "Công việc", description: "", pinned: true,

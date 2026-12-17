@@ -517,7 +517,7 @@ pub fn write_workspace(db: &Transaction<'_>, id: Uuid, input: WorkspaceInput) ->
         params![id,name,description,input.pinned,now()])?;
     db.execute("DELETE FROM workspace_items WHERE workspace_id=?1", [id])?;
     let mut st = db.prepare("INSERT INTO workspace_items(workspace_id,identity_id,mode,environment_id,position) VALUES(?1,?2,?3,?4,?5)")?;
-    for (position, item) in input.items.iter().enumerate() {
+    for (position, item) in (0u32..).zip(&input.items) {
         st.execute(params![
             id,
             item.identity_id,

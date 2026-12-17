@@ -45,13 +45,28 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm audit --audit-level=high
+      - name: Audit Rust dependencies
+        working-directory: src-tauri
+        shell: pwsh
+        run: |
+          $version = '0.23.0'
+          $name = "cargo-audit-x86_64-pc-windows-msvc-v$version.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          $directory = Join-Path $env:RUNNER_TEMP 'cargo-audit'
+          $sha256 = 'aafeb61206730029601a72e669a12231f8674427e6248d02f6cb382cb36d56b4'
+          curl.exe --fail --retry 3 --silent --show-error --location --output $archive "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$version/$name"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $archive).Hash -ine $sha256) {
+            throw "Unexpected SHA-256 for RustSec cargo-audit"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $directory
+          $audit = Get-ChildItem -LiteralPath $directory -Recurse -File -Filter cargo-audit.exe | Select-Object -First 1
+          if (!$audit) { throw "cargo-audit.exe missing from RustSec archive" }
+          & $audit.FullName audit
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
-      - run: npm audit --audit-level=high
-      - run: cargo install cargo-audit --locked
-      - working-directory: src-tauri
-        run: cargo audit
       - name: Build Windows installer
         if: github.event_name != 'push' || github.ref_type != 'tag'
         run: npm run tauri -- build --bundles nsis --ci
