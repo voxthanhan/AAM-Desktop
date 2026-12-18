@@ -106,6 +106,11 @@ fn configure_identity(store: Store<'_>, id: Uuid, input: IdentityInput) -> Resul
     store.write(|db| db::update_identity(db, id, input))
 }
 
+#[tauri::command]
+fn enable_identity(store: Store<'_>, id: Uuid) -> Result<()> {
+    store.write(|db| db::enable_identity(db, id))
+}
+
 #[derive(Serialize)]
 struct Inventory {
     browsers: Vec<Engine>,
@@ -512,6 +517,7 @@ pub fn run() {
             archive_account,
             restore_account,
             configure_identity,
+            enable_identity,
             discover_apps,
             approve_installation,
             approve_browser,

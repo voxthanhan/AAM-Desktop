@@ -313,6 +313,18 @@ pub fn update_identity(db: &mut Connection, id: Uuid, input: IdentityInput) -> R
     Ok(())
 }
 
+pub fn enable_identity(db: &Connection, id: Uuid) -> Result<()> {
+    let updated = db.execute(
+        "UPDATE service_identities SET enabled=1 WHERE id=?1
+         AND account_id IN (SELECT id FROM accounts WHERE archived_at IS NULL)",
+        [id],
+    )?;
+    if updated == 0 {
+        return Err(Error::Inactive);
+    }
+    Ok(())
+}
+
 pub fn identity_service(db: &Connection, id: Uuid) -> Result<ServiceId> {
     Ok(db.query_row(
         "SELECT service_id FROM service_identities WHERE id=?1",

@@ -25,6 +25,7 @@ export const api = {
   purgePreview: (id: string) => call<PurgePreview>("purge_preview", { id }),
   purge: (id: string, confirmation_id: string) => call<void>("purge_profile", { id, confirmation_id }),
   identity: (id: string, input: IdentityInput) => call<void>("configure_identity", { id, input }),
+  enableIdentity: (id: string) => call<void>("enable_identity", { id }),
   discover: (refresh = false) => call<Inventory>("discover_apps", { refresh }),
   approve: (id: string) => call<string>("approve_installation", { id }),
   approveBrowser: (engine: Engine) => call<boolean>("approve_browser", { engine }),
@@ -52,3 +53,10 @@ export const api = {
   commitImport: (id: string) => call<void>("import_commit", { id }),
   backup: () => call<string>("backup_metadata"),
 };
+
+export async function openIdentity(identityId: string, mode: Mode, environmentId: string | null = null, acknowledge = false) {
+  const outcome = await api.launch({ request_id: crypto.randomUUID(), identity_id: identityId, mode,
+    environment_id: environmentId }, acknowledge);
+  if (outcome.error_code) throw outcome.error_code;
+  if (outcome.status !== "dispatched") throw "ACTIVATION_FAILED";
+}

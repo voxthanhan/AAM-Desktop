@@ -4,7 +4,7 @@ import { api } from "./api";
 import { displayEmail, engineName, errorMessage, matches, modeName, type Translate } from "./model";
 import { AccountForm } from "./accounts";
 import { SignInChecklist } from "./sign-in";
-import type { Account, Dashboard, Engine, Identity, Mode, ServiceId, Workspace } from "./types";
+import type { Account, Dashboard, Engine, Identity, Mode, ServiceActivation, ServiceId, Workspace } from "./types";
 import { CheckField, Empty, InlineError, Modal, ModeIcon, ServiceIcon } from "./ui";
 
 type Entry = {
@@ -72,8 +72,8 @@ export function Palette({ data, t, launch, workspace, close }: {
   </Modal>;
 }
 
-export function Setup({ data, t, refresh, close }: {
-  data: Dashboard; t: Translate; refresh: () => Promise<void>; close: () => void;
+export function Setup({ data, t, refresh, activation, close }: {
+  data: Dashboard; t: Translate; refresh: () => Promise<void>; activation: ServiceActivation; close: () => void;
 }) {
   const [created, setCreated] = useState<{ id: string; engine: Engine } | null>(null);
   const [services, setServices] = useState<ServiceId[]>(["gmail", "chatgpt", "claude", "antigravity"]);
@@ -110,7 +110,7 @@ export function Setup({ data, t, refresh, close }: {
         await loadAccount();
       }} />
     </> : <>
-      {account ? <SignInChecklist account={account} data={data} t={t} refresh={refresh} />
+      {account ? <SignInChecklist account={account} data={data} t={t} refresh={refresh} activation={activation} />
         : error ? <div><button className="button" onClick={() => void loadAccount()}>{t("Tải lại dịch vụ", "Reload services")}</button></div>
           : <p role="status">{t("Đang tải dịch vụ…", "Loading services…")}</p>}
       <p className="setup-note">{t("Bạn có thể hoàn tất phần đăng nhập sau trong mục Tài khoản.", "You can finish signing in later from Accounts.")}</p>

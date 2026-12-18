@@ -9,6 +9,7 @@ fn main() {
             "archive_account",
             "restore_account",
             "configure_identity",
+            "enable_identity",
             "discover_apps",
             "approve_installation",
             "approve_browser",

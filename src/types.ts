@@ -53,6 +53,11 @@ export interface Identity extends IdentityInput {
   binding: { id: string; environment_id: string; installation_id: string } | null;
 }
 
+export interface ServiceActivation {
+  states: ReadonlyMap<string, "pending" | "retry">;
+  run: (identity: Identity, reportError?: (code: string, message: string) => void) => Promise<boolean>;
+}
+
 export interface Candidate {
   id: string;
   service_id: ServiceId;

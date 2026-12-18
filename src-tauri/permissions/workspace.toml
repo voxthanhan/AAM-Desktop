@@ -3,7 +3,7 @@ identifier = "workspace-api"
 description = "Typed operations for the local AAM window"
 permissions = [
   "allow-get-dashboard", "allow-list-accounts", "allow-create-account", "allow-update-account",
-  "allow-archive-account", "allow-restore-account", "allow-configure-identity", "allow-discover-apps",
+  "allow-archive-account", "allow-restore-account", "allow-configure-identity", "allow-enable-identity", "allow-discover-apps",
   "allow-approve-installation", "allow-approve-browser", "allow-list-environments", "allow-bind-native",
   "allow-unbind-native", "allow-confirm-identity", "allow-preflight-launch", "allow-launch",
   "allow-save-workspace", "allow-list-workspaces", "allow-delete-workspace", "allow-preflight-workspace",

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { CircleHelp, Clock3, Download, LayoutGrid, PanelTop, Search, Settings2, ShieldCheck, Users, Wallet, Layers3, Monitor, X, Check, Command, RefreshCw, ChevronRight } from "lucide-react";
-import { api } from "./api";
+import { api, openIdentity } from "./api";
 import { AccountEditor, AccountsPage, IdentityEditor, Overview, type AccountActions } from "./accounts";
 import { Palette, Setup } from "./launcher";
 import { errorMessage, identityIndex, statusLabel, translator } from "./model";
@@ -11,7 +11,7 @@ import { SignInChecklist } from "./sign-in";
 import { Brand, InlineError, Modal } from "./ui";
 import { UpdatePanel, useUpdates } from "./updates";
 import { WorkspaceEditor, WorkspaceLaunch, WorkspacesPage } from "./workspaces";
-import type { Account, Dashboard, Identity, Inventory, LaunchRequest, Mode, Page, Workspace, WorkspaceItem } from "./types";
+import type { Account, Dashboard, Identity, Inventory, LaunchRequest, Mode, Page, ServiceActivation, Workspace, WorkspaceItem } from "./types";
 
 const nav = [
   { id: "overview", icon: LayoutGrid, vi: "Tổng quan", en: "Overview" },
@@ -41,6 +41,7 @@ export function App() {
   const [help, setHelp] = useState(false);
   const [setup, setSetup] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [activationStates, setActivationStates] = useState<ServiceActivation["states"]>(new Map());
   const toastElement = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
   const dashboardVersion = useRef(0);
@@ -125,6 +126,49 @@ export function App() {
       finally { requesting.current.delete(key); }
     })();
   }
+  function setActivationState(id: string, state?: "pending" | "retry") {
+    setActivationStates(current => {
+      const next = new Map(current);
+      if (state) next.set(id, state);
+      else next.delete(id);
+      return next;
+    });
+  }
+  const enableAndOpen: ServiceActivation["run"] = async (identity, reportError) => {
+    const key = `${identity.id}:web:`;
+    if (requesting.current.has(key)) return false;
+    requesting.current.add(key);
+    setActivationState(identity.id, "pending");
+    let enabled = identity.enabled;
+    let opened = false;
+    try {
+      if (!enabled) {
+        await api.enableIdentity(identity.id);
+        enabled = true;
+      }
+      await openIdentity(identity.id, "web");
+      opened = true;
+      notify(identity.enabled ? statusLabel("dispatched", t) : t("Đã bật dịch vụ và gửi yêu cầu mở.", "Service enabled and launch requested."));
+    } catch (error) {
+      const reason = errorMessage(error, t);
+      const message = enabled ? `${t("Đã bật dịch vụ.", "Service enabled.")} ${reason}` : reason;
+      if (reportError) reportError(String(error), message);
+      else setToast({ message, error: String(error) });
+    } finally {
+      if (enabled) {
+        try { await refresh(); }
+        catch {
+          // The enable command already committed. Keep the saved state visible if reloading fails.
+          if (!identity.enabled) setData(current => current && { ...current, accounts: current.accounts.map(account => account.id !== identity.account_id ? account : {
+            ...account, identities: account.identities.map(row => row.id === identity.id ? { ...row, enabled: true } : row),
+          }) });
+        }
+      }
+      setActivationState(identity.id, enabled && !opened ? "retry" : undefined);
+      requesting.current.delete(key);
+    }
+    return opened;
+  };
   const latest = useRef({ data, launch, failure });
   latest.current = { data, launch, failure };
   useEffect(() => {
@@ -163,9 +207,10 @@ export function App() {
       : <p role="status">{t("Đang mở danh mục cục bộ…", "Opening the local catalog…")}</p>}
   </main>;
 
+  const activation: ServiceActivation = { states: activationStates, run: enableAndOpen };
   const actions: AccountActions = {
     data, inventory, t, edit: account => setAccountEdit(account?.id ?? "new"), details: setIdentityEdit,
-    signIn: showSignIn, launch, workspace: setWorkspaceRun,
+    signIn: showSignIn, launch, activation, workspace: setWorkspaceRun,
     view: cards => { if (cards !== data.settings.cards) void api.settings({ ...data.settings, cards }).then(refresh).catch(failure); },
   };
   const currentPage = nav.find(item => item.id === page) ?? nav[0];
@@ -216,7 +261,7 @@ export function App() {
       <footer className="statusbar"><span><Monitor size={13} />{data.environments.some(env => env.current) ? "Windows Local" : t("Chưa có môi trường", "No environment")}</span>
         <span className="footer-shortcut"><Command size={13} />{data.settings.shortcut && data.shortcut_ready ? data.settings.shortcut : "Ctrl+K"}</span><span>AAM {data.app_version}</span></footer>
     </div>
-    {setup && <Setup data={data} t={t} refresh={refresh} close={() => setSetup(false)} />}
+    {setup && <Setup data={data} t={t} refresh={refresh} activation={activation} close={() => setSetup(false)} />}
     {accountEdit && <AccountEditor key={accountEdit} account={editingAccount} actions={actions} close={() => setAccountEdit(null)} refresh={refresh} />}
     {identity && <IdentityEditor key={identity.identity.id} {...identity} actions={actions} close={() => setIdentityEdit(null)} refresh={refresh} apps={() => navigate("apps")} />}
     {workspaceEdit && <WorkspaceEditor data={data} t={t} workspace={workspaceEdit === "new" ? undefined : workspaceEdit} close={() => setWorkspaceEdit(null)} refresh={refresh} />}
@@ -225,7 +270,7 @@ export function App() {
     {signIn && <Modal wide title={[t("Đăng nhập dịch vụ", "Service sign-in"), signInAccount?.display_name].filter(Boolean).join(" · ")}
       closeLabel={t("Đóng", "Close")} onClose={() => setSignIn(null)}>
       {signInAccount ? <SignInChecklist key={`${signIn.accountId}:${signIn.identityId ?? ""}:${signIn.mode ?? ""}`} account={signInAccount}
-        data={data} t={t} refresh={refresh} identityId={signIn.identityId} initialMode={signIn.mode} />
+        data={data} t={t} refresh={refresh} activation={activation} identityId={signIn.identityId} initialMode={signIn.mode} />
         : <div><button className="button" onClick={() => void refresh().catch(failure)}>{t("Tải danh sách dịch vụ", "Load services")}</button></div>}
     </Modal>}
     {help && <Modal title={t("Trợ giúp AAM", "AAM help")} closeLabel={t("Đóng", "Close")} onClose={() => setHelp(false)}>

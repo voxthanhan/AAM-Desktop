@@ -49,6 +49,54 @@ fn accounts(app: &App) -> Vec<Account> {
 }
 
 #[test]
+fn enabling_a_service_preserves_its_configuration_and_confirmation() {
+    let root = TestRoot::new();
+    let app = root.app();
+    add(&app, "work", None);
+    let account = accounts(&app).pop().unwrap();
+    let identity = &account.identities[0];
+    app.write(|db| {
+        db::update_identity(
+            db,
+            identity.id,
+            IdentityInput {
+                expected_email: Some("service@example.invalid".into()),
+                workspace_label: "Work".into(),
+                enabled: false,
+                preferred_mode: Mode::Window,
+            },
+        )
+    })
+    .unwrap();
+    app.confirm_identity(identity.id, Mode::Web, account.profile.id, true)
+        .unwrap();
+
+    app.write(|db| db::enable_identity(db, identity.id))
+        .unwrap();
+    let current = accounts(&app).pop().unwrap();
+    let current = current
+        .identities
+        .iter()
+        .find(|row| row.id == identity.id)
+        .unwrap();
+    assert!(current.enabled);
+    assert_eq!(
+        current.expected_email.as_deref(),
+        Some("service@example.invalid")
+    );
+    assert_eq!(current.workspace_label, "Work");
+    assert_eq!(current.preferred_mode, Mode::Window);
+    assert!(current.web_confirmed_at.is_some());
+
+    app.write(|db| db::archive_account(db, account.id, true))
+        .unwrap();
+    assert_eq!(
+        app.write(|db| db::enable_identity(db, identity.id)),
+        Err(Error::Inactive)
+    );
+}
+
+#[test]
 fn account_edits_persist_and_default_engine_only_affects_new_profiles() {
     let root = TestRoot::new();
     let app = root.app();
