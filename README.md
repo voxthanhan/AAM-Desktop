@@ -22,9 +22,9 @@ Installer theo người dùng được tạo trong `src-tauri/target/release/bun
 
 ## Các luồng chính
 
-- Trong lần mở đầu tiên, chọn trình duyệt, thêm tài khoản và chọn dịch vụ. Đăng nhập ngay trong trình duyệt, sau đó dùng nút **Xác nhận** trong chi tiết dịch vụ.
+- Thêm tài khoản và chọn trình duyệt muốn dùng. Trong danh sách **Đăng nhập dịch vụ**, chọn một dịch vụ, bấm **Mở** và đăng nhập ở đó. Quay lại AAM và bấm **Tôi thấy đúng email** sau khi đối chiếu. Bạn có thể làm tiếp từ **Tài khoản → Đăng nhập dịch vụ** hoặc từ dòng xác nhận dưới nút **Web** ở **Tổng quan**.
 - Dùng **Web** trong ma trận để mở nhanh. Menu cạnh nút Web có **Web Window**, **Native** và chi tiết. Dùng **Ctrl+K** để tìm theo tên, email, alias, dịch vụ, chế độ hoặc Workspace.
-- Để mở Native, vào **Ứng dụng**, kiểm tra nhà phát hành và phê duyệt bản cài. Mở chi tiết của dịch vụ để liên kết môi trường **Windows Local**, rồi kiểm tra email thực tế trong ứng dụng. Mỗi dịch vụ có một liên kết cho mỗi người dùng Windows. Với người dùng khác, dùng **Switch user** rồi thiết lập AAM trong phiên tương ứng.
+- Để mở Native, vào **Ứng dụng**, kiểm tra nhà phát hành và phê duyệt bản cài. Mở chi tiết dịch vụ để liên kết môi trường **Windows Local**, rồi chọn mục **Ứng dụng Windows** trong danh sách đăng nhập để mở và xác nhận email. AAM ghi nhận xác nhận Web và ứng dụng Windows riêng. Mỗi dịch vụ có một liên kết cho mỗi người dùng Windows. Với người dùng khác, dùng **Switch user** rồi thiết lập AAM trong phiên tương ứng.
 - Workspace kiểm tra từng mục trước khi chạy. Có thể bỏ qua mục lỗi, hủy phần còn chờ và thử lại các mục lỗi hoặc đã hủy. Nhật ký phân biệt yêu cầu đã gửi với xác nhận danh tính do người dùng thực hiện.
 - Gói dịch vụ và ngày gia hạn được nhập tay. AAM hiển thị nhắc gia hạn khi mở mục **Gói dịch vụ**. Usage tự động, máy ảo và guest agent thuộc các giai đoạn sau.
 

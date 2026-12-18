@@ -51,11 +51,12 @@ try {
           ? { id: "binding", environment_id: "local", installation_id: "app" } : null,
       })),
     }));
+    const firstRun = location.hash === "#setup";
     const data = {
       settings: { default_engine: "edge", theme: "light", language: "vi", shortcut: "Ctrl+Alt+Space",
         close_to_tray: true, privacy: false, cards: false, show_optional_services: false, log_days: 30,
-        retention_days: 30, backup_count: 5, concurrency: 2, onboarded: true },
-      app_version: "1.1.1", services, accounts, activity: [], subscriptions: [],
+        retention_days: 30, backup_count: 5, concurrency: 2, onboarded: !firstRun },
+      app_version: "1.1.1", services, accounts: firstRun ? [] : accounts, activity: [], subscriptions: [],
       legacy_available: false, shortcut_ready: true,
       environments: [{ id: "local", label: "Windows Local", current: true }],
       workspaces: [{ id: "workspace", name: "Công việc", description: "", pinned: true,
@@ -63,6 +64,7 @@ try {
     };
     window.isTauri = true;
     window.launchRequests = [];
+    window.confirmations = [];
     window.updateInstalls = [];
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 1,
@@ -77,9 +79,28 @@ try {
           return;
         }
         if (command === "update_settings") { data.settings = args.settings; return; }
+        if (command === "create_account") {
+          const id = "new-account";
+          data.accounts.push({ ...args.input, id, archived_at: null,
+            profile: { id: "new-profile", engine: args.engine, account_id: id, lifecycle: "active" },
+            identities: ids.map(service_id => ({ id: `${id}-${service_id}`, account_id: id, service_id,
+              expected_email: null, workspace_label: "", enabled: args.services?.includes(service_id) ?? true,
+              preferred_mode: "web", web_confirmed_at: null, native_confirmed_at: null, binding: null })) });
+          return id;
+        }
+        if (command === "preflight_launch") return { confirmation_needed: args.request.mode === "native", error_code: null };
         if (command === "launch") {
-          window.launchRequests.push(args.request);
+          window.launchRequests.push({ ...args.request, acknowledge: args.acknowledge });
+          if (args.request.identity_id === "research-claude" && args.request.mode === "web" && window.launchRequests.length === 3) {
+            return { request_id: args.request.request_id, status: "failed", error_code: "BROWSER_NOT_FOUND" };
+          }
           return { request_id: args.request.request_id, status: "dispatched", error_code: null };
+        }
+        if (command === "confirm_identity") {
+          const identity = data.accounts.flatMap(account => account.identities).find(identity => identity.id === args.identity_id);
+          identity[args.mode === "native" ? "native_confirmed_at" : "web_confirmed_at"] = args.confirmed ? new Date().toISOString() : null;
+          window.confirmations.push(args);
+          return;
         }
         throw new Error(`Unexpected IPC ${command}`);
       },
@@ -101,6 +122,43 @@ try {
   assert.equal(requests[0].identity_id, "work-chatgpt");
   assert.equal(requests[1].identity_id, "research-claude");
   assert.equal(requests[1].mode, "window");
+  const research = page.getByRole("row", { name: /Nghiên cứu/ });
+  await research.getByRole("cell").filter({ has: page.getByRole("button", { name: /^Web · Claude/ }) })
+    .getByRole("button", { name: "Đăng nhập / xác nhận" }).click();
+  const webSignIn = page.getByRole("dialog", { name: "Đăng nhập dịch vụ · Nghiên cứu" });
+  await webSignIn.getByText("lab@example.invalid").waitFor();
+  await webSignIn.getByRole("button", { name: "Mở Claude" }).click();
+  await webSignIn.getByRole("alert").getByText(/Không tìm thấy trình duyệt/).waitFor();
+  await webSignIn.getByRole("button", { name: "Mở Claude" }).click();
+  await webSignIn.getByRole("status").filter({ hasText: "Đã gửi yêu cầu mở" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.confirmations), []);
+  await webSignIn.getByRole("button", { name: "Tôi thấy đúng email" }).click();
+  await webSignIn.getByRole("button", { name: /Claude · Web Đã xác nhận/ }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.confirmations[0]), {
+    identity_id: "research-claude", mode: "web", context_id: "profile-research", confirmed: true,
+  });
+  await webSignIn.getByRole("button", { name: "Đóng", exact: true }).click();
+  await research.getByRole("button", { name: "Web đã xác nhận" }).waitFor();
+
+  await page.getByRole("button", { name: "Native · ChatGPT · Công việc · work@example.invalid" }).click();
+  const nativeSignIn = page.getByRole("dialog", { name: "Đăng nhập dịch vụ · Công việc" });
+  assert.equal(await nativeSignIn.getByRole("button", { name: /ChatGPT · Ứng dụng Windows Chưa xác nhận/ }).getAttribute("aria-expanded"), "true");
+  assert.equal(await page.evaluate(() => window.launchRequests.length), 4);
+  await nativeSignIn.getByRole("button", { name: "Mở ChatGPT" }).click();
+  await nativeSignIn.getByRole("status").filter({ hasText: "Đã gửi yêu cầu mở" }).waitFor();
+  await nativeSignIn.getByRole("button", { name: "Tôi thấy đúng email" }).click();
+  await nativeSignIn.getByRole("button", { name: /ChatGPT · Ứng dụng Windows Đã xác nhận/ }).waitFor();
+  const nativeLaunch = await page.evaluate(() => window.launchRequests.at(-1));
+  assert.equal(nativeLaunch.mode, "native");
+  assert.equal(nativeLaunch.environment_id, "local");
+  assert.equal(nativeLaunch.acknowledge, true);
+  assert.deepEqual(await page.evaluate(() => window.confirmations.at(-1)), {
+    identity_id: "work-chatgpt", mode: "native", context_id: "binding", confirmed: true,
+  });
+  await nativeSignIn.getByRole("button", { name: "Xóa xác nhận" }).click();
+  await nativeSignIn.getByRole("button", { name: /ChatGPT · Ứng dụng Windows Chưa xác nhận/ }).waitFor();
+  await nativeSignIn.getByRole("button", { name: /ChatGPT · Web Đã xác nhận/ }).waitFor();
+  await nativeSignIn.getByRole("button", { name: "Đóng", exact: true }).click();
   await page.getByRole("button", { name: "Thẻ", exact: true }).click();
   await page.locator(".card-layout.shown-by-choice").waitFor();
   await page.getByRole("button", { name: "Ma trận", exact: true }).click();
@@ -124,8 +182,29 @@ try {
   await page.getByText("Could not download or verify the update package.").waitFor();
   await installUpdate.click();
   assert.deepEqual(await page.evaluate(() => window.updateInstalls), ["1.2.0", "1.2.0"]);
+
+  await page.goto(`http://127.0.0.1:${server.address().port}/#setup`);
+  await page.reload();
+  const setup = page.getByRole("dialog", { name: "Thiết lập AAM Desktop" });
+  await setup.getByRole("textbox", { name: "Tên hiển thị" }).fill("Cá nhân mới");
+  await setup.getByRole("textbox", { name: "Email" }).fill("new@example.invalid");
+  await setup.getByRole("textbox", { name: /Alias/ }).fill("new");
+  await setup.getByRole("checkbox", { name: "Claude", exact: true }).uncheck();
+  await setup.getByRole("button", { name: "Tạo và tiếp tục" }).click();
+  await setup.getByRole("button", { name: /Gmail · Web Chưa xác nhận/ }).click();
+  assert.equal(await setup.getByRole("button", { name: /Claude · Web/ }).count(), 0);
+  await setup.getByRole("button", { name: "Mở Gmail" }).click();
+  await setup.getByRole("status").filter({ hasText: "Đã gửi yêu cầu mở" }).waitFor();
+  await setup.getByRole("button", { name: "Tôi thấy đúng email" }).click();
+  await setup.getByRole("button", { name: /Gmail · Web Đã xác nhận/ }).waitFor();
+  await setup.getByRole("button", { name: "Hoàn tất thiết lập" }).click();
+  await page.getByRole("button", { name: "Tài khoản", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng nhập dịch vụ" }).click();
+  const newAccountSignIn = page.getByRole("dialog", { name: "Đăng nhập dịch vụ · Cá nhân mới" });
+  await newAccountSignIn.getByRole("button", { name: /Gmail · Web Đã xác nhận/ }).waitFor();
+  await newAccountSignIn.getByRole("button", { name: /ChatGPT · Web Chưa xác nhận/ }).waitFor();
   assert.deepEqual(errors, []);
-  console.log("Edge UI smoke passed: layout, Quick Launch, settings, and confirmation and retry for updates.");
+  console.log("Edge UI smoke passed: layout, Quick Launch, sign-in, setup, settings, and update retry.");
 } finally {
   await browser?.close();
   server.close();

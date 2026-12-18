@@ -11,6 +11,7 @@ export interface AccountActions {
   t: Translate;
   edit: (account?: Account) => void;
   details: (id: string) => void;
+  signIn: (accountId: string, identityId?: string) => void;
   launch: (account: Account, identity: Identity, mode: Mode) => void;
   workspace: (workspace: Workspace) => void;
   view: (cards: boolean) => void;
@@ -28,6 +29,7 @@ function IdentityCell({ account, identity, service, actions }: {
     else actions.launch(account, identity, mode);
   }
   if (!identity.enabled) return <button className="plain muted" onClick={() => actions.details(identity.id)}>{t("Đã tắt", "Disabled")}</button>;
+  const signInLabel = identity.web_confirmed_at ? t("Web đã xác nhận", "Web confirmed") : t("Đăng nhập / xác nhận", "Sign in / confirm");
   return <div className="cell-control">
     <div className="cell-buttons">
       <button className="launch-button" onClick={() => choose("web")} aria-label={`Web · ${context}`}>Web <ArrowUpRight size={13} /></button>
@@ -50,9 +52,10 @@ function IdentityCell({ account, identity, service, actions }: {
       </div>
     </div>
     {identity.expected_email && <small className="cell-email">{displayEmail(account, actions.data.settings.privacy, identity)}</small>}
-    <button className={`confirmation-link ${identity.web_confirmed_at ? "confirmed" : ""}`} onClick={() => actions.details(identity.id)}>
+    <button className={`confirmation-link ${identity.web_confirmed_at ? "confirmed" : ""}`} aria-label={`${signInLabel} · ${context}`}
+      onClick={() => actions.signIn(account.id, identity.id)}>
       {identity.web_confirmed_at && <CircleCheck size={12} />}
-      {identity.web_confirmed_at ? t("Web đã xác nhận", "Web verified by user") : t("Chưa xác nhận", "Unconfirmed")}
+      {signInLabel}
     </button>
   </div>;
 }
@@ -147,7 +150,7 @@ export function Overview(actions: AccountActions) {
   </>;
 }
 
-export function AccountsPage({ data, t, edit }: AccountActions) {
+export function AccountsPage({ data, t, edit, signIn }: AccountActions) {
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
   const items = data.accounts.filter(account => Boolean(account.archived_at) === archived &&
@@ -162,7 +165,8 @@ export function AccountsPage({ data, t, edit }: AccountActions) {
       {items.length ? <ul className="item-list">{items.map(account => <li key={account.id}>
         <button className="account-label" onClick={() => edit(account)}><Avatar account={account} /><span className="account-text"><strong>{account.display_name}</strong>
           <span className="account-email">{displayEmail(account, data.settings.privacy)}</span></span></button>
-        <div className="row-actions">{account.group_name && <span className="group-label">{account.group_name}</span>}<EngineLabel account={account} />
+        <div className="row-actions wrap">{account.group_name && <span className="group-label">{account.group_name}</span>}<EngineLabel account={account} />
+          {!account.archived_at && <button className="button small" onClick={() => signIn(account.id)}><ShieldCheck size={15} />{t("Đăng nhập dịch vụ", "Service sign-in")}</button>}
           <button className="button small" onClick={() => edit(account)}>{t("Chi tiết", "Details")}<ArrowRight size={14} /></button></div>
       </li>)}</ul> : <Empty icon={<Users size={24} />} title={t("Không có tài khoản trong danh sách này", "No accounts in this list")} />}
     </Section>
@@ -237,10 +241,14 @@ export function AccountEditor({ account, actions, close, refresh }: {
   }
   return <Modal drawer title={account ? account.display_name : t("Thêm tài khoản", "Add account")} closeLabel={t("Đóng", "Close")} onClose={close}>
     <AccountForm key={account?.id ?? "new"} account={account} t={t} defaultEngine={data.settings.default_engine} save={async (input, engine) => {
-      if (account) await api.updateAccount(account.id, input);
-      else await api.createAccount(input, engine);
-      await refresh();
-      if (!account) close();
+      if (account) {
+        await api.updateAccount(account.id, input);
+        await refresh();
+      } else {
+        const id = await api.createAccount(input, engine);
+        close();
+        actions.signIn(id);
+      }
     }} />
     {account && <>
       <section className="drawer-section"><h3>{t("Danh tính theo dịch vụ", "Service identities")}</h3><div className="drawer-services">
@@ -300,7 +308,6 @@ export function IdentityEditor({ account, identity, service, actions, close, ref
   const [installation, setInstallation] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<Mode | null>(null);
   const candidates = inventory?.candidates.filter(item => item.service_id === service.id && item.approved) ?? [];
   const env = data.environments.find(row => row.current);
   const binding = identity.binding;
@@ -309,15 +316,10 @@ export function IdentityEditor({ account, identity, service, actions, close, ref
     setBusy(true); setError("");
     try { await operation(); await refresh(); } catch (error) { setError(String(error)); } finally { setBusy(false); }
   }
-  function confirmation(mode: Mode, date: string | null, id: string) {
-    return <div className="confirmation-row"><div><strong>{modeName(mode)}{mode === "web" && " / Web Window"}</strong>
-      <p>{date ? `${t("Người dùng xác nhận", "User confirmed")} · ${formatDate(date, data.settings.language)}` : t("Chưa xác nhận", "Unconfirmed")}</p></div>
-      <button className="button small" disabled={busy} onClick={() => date
-        ? void run(() => api.confirm(identity.id, mode, id, false)) : setConfirm(mode)}>{date ? t("Bỏ xác nhận", "Clear") : t("Xác nhận", "Confirm")}</button>
-    </div>;
-  }
   return <Modal drawer title={`${service.name} · ${account.display_name}`} closeLabel={t("Đóng", "Close")} onClose={close}>
     <div className="identity-heading"><ServiceIcon id={service.id} /><div><strong>{displayEmail(account, data.settings.privacy, identity)}</strong><p>{engineName(account.profile.engine)} {bindingEnvironment && `· ${bindingEnvironment.label}`}</p></div></div>
+    {!account.archived_at && identity.enabled && <div><button className="button primary" onClick={() => actions.signIn(account.id, identity.id)}>
+      <ShieldCheck size={16} />{t("Đăng nhập và xác nhận", "Sign in and confirm")}</button></div>}
     <div className="row-actions wrap">
       {(["web", "window", ...(binding ? ["native"] : [])] as Mode[]).map(mode => <button key={mode} disabled={Boolean(account.archived_at) || !identity.enabled}
         className="button small" onClick={() => actions.launch(account, identity, mode)}><ModeIcon mode={mode} />{modeName(mode)}</button>)}
@@ -333,10 +335,6 @@ export function IdentityEditor({ account, identity, service, actions, close, ref
         <button className="button primary" disabled={busy}>{t("Lưu danh tính", "Save identity")}</button>
       </form>
     </section>
-    <section className="drawer-section"><h3>{t("Xác nhận thủ công", "Manual confirmation")}</h3>
-      {confirmation("web", identity.web_confirmed_at, account.profile.id)}
-      {binding && confirmation("native", identity.native_confirmed_at, binding.id)}
-    </section>
     {service.native && <section className="drawer-section"><h3>{t("Liên kết Native", "Native binding")}</h3>
       {binding ? <><p>{bindingEnvironment?.label ?? t("Môi trường khác", "Other environment")}</p>
         <button className="button small" disabled={busy} onClick={() => void run(() => api.unbind(binding.id))}>{t("Gỡ liên kết", "Remove binding")}</button></>
@@ -349,14 +347,5 @@ export function IdentityEditor({ account, identity, service, actions, close, ref
         </>}
     </section>}
     {error && <InlineError code={error} message={errorMessage(error, t)} />}
-    {confirm && <Modal title={t("Xác nhận danh tính", "Confirm identity")} closeLabel={t("Đóng", "Close")} onClose={() => setConfirm(null)}>
-      <p>{t("Hãy kiểm tra email ngay trong dịch vụ rồi xác nhận bạn thấy đúng danh tính bên dưới.", "Check the email in the service before confirming the identity below.")}</p>
-      <p className="notice info"><ShieldCheck size={18} />{displayEmail(account, data.settings.privacy, identity)} · {modeName(confirm)}</p>
-      {error && <InlineError code={error} message={errorMessage(error, t)} />}
-      <div className="form-footer"><button className="button primary" disabled={busy} onClick={() => void run(async () => {
-        await api.confirm(identity.id, confirm, confirm === "native" && binding ? binding.id : account.profile.id, true);
-        setConfirm(null);
-      })}>{t("Tôi đã kiểm tra", "I checked this identity")}</button></div>
-    </Modal>}
   </Modal>;
 }

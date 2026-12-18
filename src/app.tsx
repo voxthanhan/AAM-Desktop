@@ -5,8 +5,9 @@ import { CircleHelp, Clock3, Download, LayoutGrid, PanelTop, Search, Settings2, 
 import { api } from "./api";
 import { AccountEditor, AccountsPage, IdentityEditor, Overview, type AccountActions } from "./accounts";
 import { Palette, Setup } from "./launcher";
-import { displayEmail, errorMessage, identityIndex, statusLabel, translator } from "./model";
+import { errorMessage, identityIndex, statusLabel, translator } from "./model";
 import { ActivityPage, AppsPage, PlansPage, SettingsPage } from "./pages";
+import { SignInChecklist } from "./sign-in";
 import { Brand, InlineError, Modal } from "./ui";
 import { UpdatePanel, useUpdates } from "./updates";
 import { WorkspaceEditor, WorkspaceLaunch, WorkspacesPage } from "./workspaces";
@@ -23,7 +24,7 @@ const nav = [
 ] as const;
 
 interface Toast { message: string; error?: string }
-interface PendingLaunch { request: LaunchRequest; title: string; email: string; environment: string }
+interface SignInTarget { accountId: string; identityId?: string; mode?: "web" | "native" }
 
 export function App() {
   const [data, setData] = useState<Dashboard | null>(null);
@@ -35,12 +36,11 @@ export function App() {
   const [identityEdit, setIdentityEdit] = useState<string | null>(null);
   const [workspaceEdit, setWorkspaceEdit] = useState<Workspace | "new" | null>(null);
   const [workspaceRun, setWorkspaceRun] = useState<Workspace | null>(null);
-  const [pending, setPending] = useState<PendingLaunch | null>(null);
+  const [signIn, setSignIn] = useState<SignInTarget | null>(null);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [setup, setSetup] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [launchBusy, setLaunchBusy] = useState(false);
   const toastElement = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
   const dashboardVersion = useRef(0);
@@ -90,13 +90,18 @@ export function App() {
     setPage(next);
     setIdentityEdit(null);
     setAccountEdit(null);
+    setSignIn(null);
     document.getElementById("content")?.scrollTo({ top: 0 });
   }
-  async function doLaunch(request: LaunchRequest, acknowledge: boolean) {
-    const outcome = await api.launch(request, acknowledge);
+  async function doLaunch(request: LaunchRequest) {
+    const outcome = await api.launch(request);
     if (outcome.error_code) failure(outcome.error_code);
     else notify(statusLabel(outcome.status, t));
     await refresh();
+  }
+  function showSignIn(accountId: string, identityId?: string, mode?: SignInTarget["mode"]) {
+    setSignIn({ accountId, identityId, mode });
+    if (!data?.accounts.some(account => account.id === accountId)) void refresh().catch(failure);
   }
   function launch(account: Account, identity: Identity, mode: Mode, requestedEnv?: string | null) {
     if (mode === "native" && !identity.binding) { setIdentityEdit(identity.id); return; }
@@ -111,14 +116,11 @@ export function App() {
           const plan = await api.preflight(request);
           if (plan.error_code) { failure(plan.error_code); return; }
           if (plan.confirmation_needed) {
-            const service = data?.services.find(row => row.id === identity.service_id);
-            setPending({ request, title: `${service?.name} · ${account.display_name} · Native`,
-              email: displayEmail(account, data?.settings.privacy ?? false, identity),
-              environment: data?.environments.find(row => row.id === environmentId)?.label ?? "Windows" });
+            showSignIn(account.id, identity.id, "native");
             return;
           }
         }
-        await doLaunch(request, false);
+        await doLaunch(request);
       } catch (error) { failure(error); }
       finally { requesting.current.delete(key); }
     })();
@@ -163,12 +165,13 @@ export function App() {
 
   const actions: AccountActions = {
     data, inventory, t, edit: account => setAccountEdit(account?.id ?? "new"), details: setIdentityEdit,
-    launch, workspace: setWorkspaceRun,
+    signIn: showSignIn, launch, workspace: setWorkspaceRun,
     view: cards => { if (cards !== data.settings.cards) void api.settings({ ...data.settings, cards }).then(refresh).catch(failure); },
   };
   const currentPage = nav.find(item => item.id === page) ?? nav[0];
   const identity = identityEdit ? identityIndex(data).get(identityEdit) : undefined;
   const editingAccount = data.accounts.find(row => row.id === accountEdit);
+  const signInAccount = signIn && data.accounts.find(row => row.id === signIn.accountId);
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -213,19 +216,17 @@ export function App() {
       <footer className="statusbar"><span><Monitor size={13} />{data.environments.some(env => env.current) ? "Windows Local" : t("Chưa có môi trường", "No environment")}</span>
         <span className="footer-shortcut"><Command size={13} />{data.settings.shortcut && data.shortcut_ready ? data.settings.shortcut : "Ctrl+K"}</span><span>AAM {data.app_version}</span></footer>
     </div>
-    {setup && <Setup data={data} inventory={inventory} t={t} refresh={refresh} close={() => setSetup(false)} launch={launch} details={setIdentityEdit} />}
+    {setup && <Setup data={data} t={t} refresh={refresh} close={() => setSetup(false)} />}
     {accountEdit && <AccountEditor key={accountEdit} account={editingAccount} actions={actions} close={() => setAccountEdit(null)} refresh={refresh} />}
     {identity && <IdentityEditor key={identity.identity.id} {...identity} actions={actions} close={() => setIdentityEdit(null)} refresh={refresh} apps={() => navigate("apps")} />}
     {workspaceEdit && <WorkspaceEditor data={data} t={t} workspace={workspaceEdit === "new" ? undefined : workspaceEdit} close={() => setWorkspaceEdit(null)} refresh={refresh} />}
     {workspaceRun && <WorkspaceLaunch key={workspaceRun.id} data={data} t={t} workspace={workspaceRun} close={() => setWorkspaceRun(null)} refresh={refresh} />}
     {palette && <Palette data={data} t={t} launch={launch} workspace={setWorkspaceRun} close={() => setPalette(false)} />}
-    {pending && <Modal title={pending.title} closeLabel={t("Đóng", "Close")} onClose={() => { if (!launchBusy) setPending(null); }}>
-      <p className="notice warning"><ShieldCheck size={18} /><span>{t("Hãy kiểm tra ứng dụng native đang dùng đúng email. Bạn có thể xác nhận trong chi tiết dịch vụ sau khi mở.", "Check the email inside the native app. You can confirm the identity in service details after opening it.")}</span></p>
-      <dl className="definition"><dt>Email</dt><dd>{pending.email}</dd><dt>{t("Môi trường", "Environment")}</dt><dd>{pending.environment}</dd></dl>
-      <div className="form-footer"><button className="button primary" disabled={launchBusy} onClick={() => {
-        setLaunchBusy(true);
-        void doLaunch(pending.request, true).then(() => setPending(null)).catch(failure).finally(() => setLaunchBusy(false));
-      }}>{t("Tiếp tục mở Native", "Continue to Native")}</button></div>
+    {signIn && <Modal wide title={[t("Đăng nhập dịch vụ", "Service sign-in"), signInAccount?.display_name].filter(Boolean).join(" · ")}
+      closeLabel={t("Đóng", "Close")} onClose={() => setSignIn(null)}>
+      {signInAccount ? <SignInChecklist key={`${signIn.accountId}:${signIn.identityId ?? ""}:${signIn.mode ?? ""}`} account={signInAccount}
+        data={data} t={t} refresh={refresh} identityId={signIn.identityId} initialMode={signIn.mode} />
+        : <div><button className="button" onClick={() => void refresh().catch(failure)}>{t("Tải danh sách dịch vụ", "Load services")}</button></div>}
     </Modal>}
     {help && <Modal title={t("Trợ giúp AAM", "AAM help")} closeLabel={t("Đóng", "Close")} onClose={() => setHelp(false)}>
       <dl className="definition help-definition"><dt>Web</dt><dd>{t("Mở trong hồ sơ Chrome hoặc Edge riêng của tài khoản.", "Opens in the account’s separate Chrome or Edge profile.")}</dd>

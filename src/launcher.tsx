@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, CircleHelp, Globe, Layers3, Monitor, Search, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, Layers3, Search } from "lucide-react";
 import { api } from "./api";
-import { displayEmail, engineName, matches, modeName, type Translate } from "./model";
+import { displayEmail, engineName, errorMessage, matches, modeName, type Translate } from "./model";
 import { AccountForm } from "./accounts";
-import type { Account, Dashboard, Engine, Identity, Inventory, Mode, ServiceId, Workspace } from "./types";
-import { CheckField, Empty, Field, Modal, ModeIcon, ServiceIcon } from "./ui";
+import { SignInChecklist } from "./sign-in";
+import type { Account, Dashboard, Engine, Identity, Mode, ServiceId, Workspace } from "./types";
+import { CheckField, Empty, InlineError, Modal, ModeIcon, ServiceIcon } from "./ui";
 
 type Entry = {
   key: string;
@@ -71,62 +72,51 @@ export function Palette({ data, t, launch, workspace, close }: {
   </Modal>;
 }
 
-export function Setup({ data, inventory, t, refresh, close, launch, details }: {
-  data: Dashboard; inventory: Inventory | null; t: Translate; refresh: () => Promise<void>; close: () => void;
-  launch: (account: Account, identity: Identity, mode: Mode) => void; details: (identity: string) => void;
+export function Setup({ data, t, refresh, close }: {
+  data: Dashboard; t: Translate; refresh: () => Promise<void>; close: () => void;
 }) {
-  const [step, setStep] = useState(1);
-  const [engine, setEngine] = useState<Engine>(data.settings.default_engine);
-  const [accountId, setAccountId] = useState("");
+  const [created, setCreated] = useState<{ id: string; engine: Engine } | null>(null);
   const [services, setServices] = useState<ServiceId[]>(["gmail", "chatgpt", "claude", "antigravity"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const account = data.accounts.find(row => row.id === accountId);
-  async function finish() {
-    setBusy(true); setError("");
-    try { await api.settings({ ...data.settings, onboarded: true, default_engine: engine }); await refresh(); close(); }
-    catch (error) { setError(String(error)); setBusy(false); }
+  const account = data.accounts.find(row => row.id === created?.id);
+  async function loadAccount() {
+    setError("");
+    try { await refresh(); }
+    catch (error) { setError(String(error)); }
   }
-  return <Modal wide title={t("Thiết lập AAM Desktop", "Set up AAM Desktop")} closeLabel={t("Thiết lập sau", "Set up later")} onClose={() => void finish()}>
+  async function finish() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      await api.settings({ ...data.settings, onboarded: true, default_engine: created?.engine ?? data.settings.default_engine });
+      await refresh();
+      close();
+    } catch (error) { setError(String(error)); }
+    finally { setBusy(false); }
+  }
+  return <Modal wide title={t("Thiết lập AAM Desktop", "Set up AAM Desktop")} closeLabel={t("Đóng thiết lập", "Close setup")} onClose={() => void finish()}>
     <ol className="setup-steps">
-      {[t("Kiểm tra máy", "Check installation"), t("Tạo tài khoản", "Add account"), t("Đăng nhập", "Sign in")].map((name, index) =>
-        <li key={name} aria-current={index + 1 === step ? "step" : undefined}><span>{index + 1}</span>{name}</li>)}
+      <li aria-current={!created ? "step" : undefined}><span>1</span>{t("Thêm tài khoản", "Add account")}</li>
+      <li aria-current={created ? "step" : undefined}><span>2</span>{t("Đăng nhập dịch vụ", "Sign in to services")}</li>
     </ol>
-    {step === 1 && <div className="form">
-      <p>{t("Chọn trình duyệt giữ các hồ sơ tách biệt cho AAM.", "Choose the browser that will hold your separate AAM profiles.")}</p>
-      <Field label={t("Trình duyệt mặc định", "Default browser")}><select value={engine} onChange={event => setEngine(event.target.value as Engine)}>
-        {(["edge", "chrome"] as Engine[]).map(engine => <option key={engine} value={engine}>{engineName(engine)}{inventory?.browsers.includes(engine) ? ` · ${t("Đã phát hiện", "Detected")}` : ""}</option>)}
-      </select></Field>
-      <div className="setup-inventory">
-        <span className="inline-icon"><Globe size={17} />{inventory ? `${inventory.browsers.length} ${t("trình duyệt", "browsers")}` : t("Đang kiểm tra…", "Checking…")}</span>
-        <span className="inline-icon"><Zap size={17} />{inventory?.native_error ? t("Danh sách Native chưa khả dụng", "Native inventory unavailable") : inventory ? `${inventory.candidates.length} ${t("ứng dụng Native", "native apps")}` : t("Đang kiểm tra…", "Checking…")}</span>
-        <span className="inline-icon"><Monitor size={17} />{data.environments.some(env => env.current) ? "Windows Local" : t("Cần kiểm tra người dùng Windows", "Windows user unavailable")}</span>
-      </div>
-      <div className="form-footer split"><button className="button" disabled={busy} onClick={() => void finish()}>{t("Thiết lập sau", "Set up later")}</button>
-        <button className="button primary" onClick={() => setStep(2)}>{t("Tiếp tục", "Continue")}<ArrowRight size={16} /></button></div>
-    </div>}
-    {step === 2 && <>
+    {!created ? <>
       <fieldset className="setup-services"><legend>{t("Dịch vụ muốn dùng", "Services to enable")}</legend>
         {data.services.map(service => <CheckField key={service.id} value={services.includes(service.id)}
           onChange={value => setServices(prior => value ? [...prior, service.id] : prior.filter(id => id !== service.id))}>{service.name}</CheckField>)}</fieldset>
-      <AccountForm embedded t={t} defaultEngine={engine} save={async (input, selected) => {
-        const id = await api.createAccount(input, selected, services);
-        setAccountId(id);
-        setEngine(selected);
-        await refresh();
-        setStep(3);
+      <AccountForm embedded t={t} defaultEngine={data.settings.default_engine} save={async (input, engine) => {
+        const id = await api.createAccount(input, engine, services);
+        setCreated({ id, engine });
+        await loadAccount();
       }} />
+    </> : <>
+      {account ? <SignInChecklist account={account} data={data} t={t} refresh={refresh} />
+        : error ? <div><button className="button" onClick={() => void loadAccount()}>{t("Tải lại dịch vụ", "Reload services")}</button></div>
+          : <p role="status">{t("Đang tải dịch vụ…", "Loading services…")}</p>}
+      <p className="setup-note">{t("Bạn có thể hoàn tất phần đăng nhập sau trong mục Tài khoản.", "You can finish signing in later from Accounts.")}</p>
     </>}
-    {step === 3 && <div className="form">
-      <p className="notice info"><ShieldCheck size={19} /><span>{t("Đăng nhập và xử lý 2FA trực tiếp trong dịch vụ, rồi xác nhận email trong AAM.", "Sign in and complete 2FA directly in the service, then confirm your email in AAM.")}</span></p>
-      {account && <ul className="item-list compact">{data.services.filter(service => services.includes(service.id)).map(service => {
-        const identity = account.identities.find(identity => identity.service_id === service.id);
-        return identity && <li key={identity.id}><span className="inline-icon"><ServiceIcon id={service.id} />{service.name}</span>
-          <div className="row-actions wrap"><button className="button small" onClick={() => launch(account, identity, "web")}>Web <ArrowUpRight size={14} /></button>
-            <button className="button small" onClick={() => details(identity.id)}>{t("Xác nhận", "Confirm")}</button></div></li>;
-      })}</ul>}
-      <div className="form-footer"><button className="button primary" disabled={busy} onClick={() => void finish()}>{t("Hoàn tất", "Finish")}</button></div>
-    </div>}
-    {error && <p role="alert" className="notice danger"><CircleHelp size={16} />{error}</p>}
+    {error && <InlineError code={error} message={errorMessage(error, t)} />}
+    <div className="form-footer"><button className="button" disabled={busy} onClick={() => void finish()}>
+      {created ? t("Hoàn tất thiết lập", "Finish setup") : t("Thiết lập sau", "Set up later")}</button></div>
   </Modal>;
 }
